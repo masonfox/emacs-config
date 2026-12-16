@@ -106,6 +106,7 @@ Capture templates are minimal and defined inline in config.el (title, timestamp,
 - `C-c i`: Node insert in org-mode (works in insert state)
 - `SPC /`: Search all notes (not just CWD)
 - `SPC g P/p`: Git push/pull
+- `SPC o l`: gptel commands, bound by Doom's `:tools llm` module (backend and model set in `config.el`, key from `~/.authinfo`)
 - `C-x k`: Kill current buffer; `C-x K`: ibuffer
 - `C-x C-s`: Save in insert state too (overrides Doom's insert-state `yasnippet-capf` binding)
 

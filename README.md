@@ -25,6 +25,7 @@ A [Doom Emacs](https://github.com/doomemacs/doomemacs) configuration built aroun
 - **git**, with `user.name` and `user.email` configured. Commits to your notes fail without them.
 - **[ripgrep](https://github.com/BurntSushi/ripgrep)** and **[fd](https://github.com/sharkdp/fd)**
 - **[JetBrains Mono](https://www.jetbrains.com/lp/mono/)** font
+- **curl** and an **[Anthropic API key](https://console.anthropic.com/)**, for the [LLM commands](#llm-spc-o-l) only. API usage is billed separately from a Claude subscription.
 
 ### 1. Install the config and Doom
 
@@ -60,6 +61,14 @@ To back your notes up to a remote, add one and push once with `git push -u origi
 2. Press `SPC n h` to open `root.org`.
 3. With the cursor at the very top of the file, run `M-x org-id-get-create` and save with `C-x C-s`. This registers Root as a note so it can be linked to later.
 4. Press `SPC j t` to open today's journal and start writing.
+
+### 4. Optional: add your API key
+
+To use the [LLM commands](#llm-spc-o-l), add this line to `~/.authinfo`, then run `chmod 600 ~/.authinfo`:
+
+```
+machine api.anthropic.com login apikey password YOUR-KEY
+```
 
 ## Emacs basics
 
@@ -123,6 +132,23 @@ Journal notes always open at the top of the file.
 |------|--------------|
 | `SPC g P` | Push the current repository to its upstream |
 | `SPC g p` | Pull the current repository from its upstream |
+
+### LLM (`SPC o l`)
+
+Chat with Claude and use it on your text, through [gptel](https://github.com/karthink/gptel). Text is only sent when you run one of these commands.
+
+| Keys | What it does |
+|------|--------------|
+| `SPC o l l` | Open a chat in a popup. Press `C-c RET` to send. |
+| `SPC o l L` | Open a chat in the current window |
+| `SPC o l s` | Send the text before the cursor, or the selection, and insert the reply in place. Works in any buffer. |
+| `SPC o l r` | Rewrite the selection from your instructions |
+| `SPC o l e` | Explain the selection or the thing under the cursor |
+| `SPC o l a` / `SPC o l f` | Add the selection or buffer / a file to the context sent with requests |
+| `SPC o l m` | Open the menu to change the model, instructions and other options |
+| `SPC o l o` / `SPC o l O` | In Org files: limit the context to this heading / save the current options on it |
+
+In a magit commit window, `M-g` generates a commit message from the staged changes.
 
 ### Editing and windows
 
@@ -206,6 +232,7 @@ Everything below is in `config.el`. After editing it, run `M-x doom/reload` (`SP
 | Font and size | `doom-font` and related settings. Run `M-x doom/reload-font` afterwards. |
 | Theme | `doom-theme` (currently Gruvbox) |
 | Note types | `org-roam-capture-templates` |
+| The LLM model or provider | `gptel-model` and `gptel-backend` |
 | The dashboard menu | `+dashboard-menu-sections` |
 | The window title bar | The `undecorated` line at the bottom of the file, which hides it |
 

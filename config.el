@@ -616,6 +616,15 @@ With prefix arg RELINK, pick a MOC even if #+parent is already set."
       :map org-mode-map
       :ni "C-c i" #'mason/org-roam-node-insert)
 
+;; LLM chat (gptel, from Doom's :tools llm module, under 'SPC o l')
+;; The API key is looked up in ~/.authinfo:
+;;   machine api.anthropic.com login apikey password YOUR-KEY
+(after! gptel
+  (setq gptel-model 'claude-opus-5-5
+        gptel-backend (gptel-make-anthropic "Claude"
+                        :stream t
+                        :key #'gptel-api-key-from-auth-source)))
+
 ;; Dashboard menu
 ;; Set the whole list rather than modifying the default: the dashboard module's
 ;; `defcustom' isn't loaded yet here, and it won't override a value already set.
