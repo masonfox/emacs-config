@@ -94,56 +94,93 @@
     (consult-ripgrep default-directory)))
 
 
-;; Async git commits for the notes repo
-;; Commits run in the background, one at a time, so saving never blocks Emacs
-;; and queued commits don't fight over git's index lock.
+;; Async git jobs for the notes repo
+;; Commits and pulls run in the background, one at a time, so saving never
+;; blocks Emacs and queued jobs don't fight over git's index lock.
 (defvar mason/notes-git--queue nil
-  "Pending (FILES . MESSAGE) commits for the notes repo.")
+  "Pending jobs for the notes repo, each a plist of :command, :label and :done.")
 (defvar mason/notes-git--running nil
-  "Non-nil while a notes git commit is in progress.")
+  "Non-nil while a notes git job is in progress.")
 
 (defun mason/notes-file-p (file)
   "Return non-nil if FILE is inside `org-roam-directory'."
   (string-prefix-p (file-name-as-directory (expand-file-name org-roam-directory))
                    (expand-file-name file)))
 
+(defun mason/notes-git--enqueue (job)
+  "Queue JOB for the notes repo and start it if nothing else is running."
+  (setq mason/notes-git--queue (append mason/notes-git--queue (list job)))
+  (mason/notes-git--run-next))
+
 (defun mason/notes-git-commit (files message)
   "Stage FILES in the notes repo and commit them with MESSAGE, asynchronously.
 Only FILES are staged and committed; nothing else in the repo is touched."
-  (setq mason/notes-git--queue
-        (append mason/notes-git--queue (list (cons files message))))
-  (mason/notes-git--run-next))
+  (let ((default-directory (file-name-as-directory (expand-file-name org-roam-directory))))
+    (mason/notes-git--enqueue
+     (list :label (concat "Git commit — " message)
+           ;; $0 is the message, $@ the paths. Drop paths that neither exist nor
+           ;; are tracked (git rejects them), and skip the commit if nothing changed.
+           :command `("sh" "-c"
+                      ,(concat "for p; do shift; "
+                               "if [ -e \"$p\" ] || git ls-files --error-unmatch -- \"$p\" >/dev/null 2>&1; "
+                               "then set -- \"$@\" \"$p\"; fi; done; "
+                               "[ $# -eq 0 ] && exit 0; "
+                               "git add -A -- \"$@\" && "
+                               "{ git diff --cached --quiet -- \"$@\" || git commit -q -m \"$0\" -- \"$@\"; }")
+                      ,message
+                      ,@(mapcar (lambda (f) (file-relative-name (expand-file-name f)))
+                                files))))))
+
+(defun mason/notes-git-pull ()
+  "Pull the notes repo from its upstream in the background.
+Rebases local commits on top and stashes uncommitted changes around the pull.
+Afterwards, unmodified buffers of changed notes are reverted and the
+org-roam DB is resynced if org-roam is loaded."
+  (interactive)
+  (mason/notes-git--enqueue
+   (list :label "Notes pull"
+         ;; BatchMode makes ssh fail instead of waiting on a prompt nobody sees.
+         :command '("env" "GIT_SSH_COMMAND=ssh -o BatchMode=yes" "GIT_TERMINAL_PROMPT=0"
+                    "git" "pull" "--rebase" "--autostash" "--quiet")
+         :done (lambda ()
+                 (dolist (buf (buffer-list))
+                   (let ((file (buffer-file-name buf)))
+                     (when (and file (mason/notes-file-p file)
+                                (not (buffer-modified-p buf))
+                                (not (verify-visited-file-modtime buf)))
+                       (with-current-buffer buf
+                         (revert-buffer :ignore-auto :noconfirm)))))
+                 (when (featurep 'org-roam)
+                   (org-roam-db-sync))))))
+
+;; Pull the notes on startup, so this machine starts from the latest version.
+(add-hook 'emacs-startup-hook #'mason/notes-git-pull)
 
 (defun mason/notes-git--run-next ()
-  "Start the next queued notes commit, unless one is already running."
+  "Start the next queued notes job, unless one is already running."
   (when (and mason/notes-git--queue (not mason/notes-git--running))
     (let* ((job (pop mason/notes-git--queue))
-           (message-text (cdr job))
+           (label (plist-get job :label))
+           (done (plist-get job :done))
            (default-directory (file-name-as-directory (expand-file-name org-roam-directory)))
-           (paths (mapcar (lambda (f) (file-relative-name (expand-file-name f) default-directory))
-                          (car job)))
            (buf (get-buffer-create " *notes-git*")))
       (with-current-buffer buf (erase-buffer))
       (setq mason/notes-git--running t)
       (make-process
        :name "notes-git"
        :buffer buf
-       ;; $0 is the message, $@ the paths. Drop paths that neither exist nor
-       ;; are tracked (git rejects them), and skip the commit if nothing changed.
-       :command `("sh" "-c"
-                  ,(concat "for p; do shift; "
-                           "if [ -e \"$p\" ] || git ls-files --error-unmatch -- \"$p\" >/dev/null 2>&1; "
-                           "then set -- \"$@\" \"$p\"; fi; done; "
-                           "[ $# -eq 0 ] && exit 0; "
-                           "git add -A -- \"$@\" && "
-                           "{ git diff --cached --quiet -- \"$@\" || git commit -q -m \"$0\" -- \"$@\"; }")
-                  ,message-text ,@paths)
+       :command (plist-get job :command)
        :sentinel (lambda (proc _event)
                    (unless (process-live-p proc)
                      (setq mason/notes-git--running nil)
                      (if (zerop (process-exit-status proc))
-                         (message "Git commit success — %s" message-text)
-                       (message "Git commit failed — %s (see the \" *notes-git*\" buffer)" message-text))
+                         (progn
+                           (message "%s succeeded" label)
+                           (when done
+                             (condition-case err
+                                 (funcall done)
+                               (error (message "%s: follow-up failed: %S" label err)))))
+                       (message "%s failed (see the \" *notes-git*\" buffer)" label))
                      (mason/notes-git--run-next)))))))
 
 

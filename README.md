@@ -218,6 +218,7 @@ Everything in `~/notes` is versioned without you doing anything:
 - Commits run in the background, so saving never makes you wait.
 - Only the file in question is committed. Anything else you have in progress is left alone.
 - **Nothing is pushed automatically.** Use `SPC g P` when you want to push.
+- **Your notes are pulled when Emacs starts**, in the background, so you begin from the latest version. Local commits are rebased on top and uncommitted changes are set aside and restored. Open notes that changed are reloaded. If the pull fails (for example, offline or a conflict), a message appears and the details are in the ` *notes-git*` buffer.
 - If a commit fails, a message appears in the echo area and the details are in the ` *notes-git*` buffer. To open it, press `SPC b B` and type the name, including the leading space.
 
 ## Making it your own

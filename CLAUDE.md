@@ -77,6 +77,8 @@ All commits go through an async, serialized queue (`mason/notes-git-commit`), pr
 3. **Moves** (`mason/org-roam-move-file`): MOVE commit with old → new path
 4. **Deletions** (`mason/org-roam-auto-commit-deletion-advice`): advice on `delete-file`
 
+The same queue runs `mason/notes-git-pull` on `emacs-startup-hook`: `git pull --rebase --autostash` with ssh in BatchMode, then reverts unmodified notes buffers and runs `org-roam-db-sync` if org-roam is loaded. Queue jobs are plists (`:command`, `:label`, optional `:done` callback).
+
 ### Custom Functions
 
 - `mason/org-roam-node-insert`: Node insertion that places the link after the cursor and re-enters insert mode
